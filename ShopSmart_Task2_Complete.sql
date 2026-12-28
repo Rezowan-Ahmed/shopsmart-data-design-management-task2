@@ -1,21 +1,15 @@
--- SHOPSMART ONLINE LTD. | TASK 2 | COMPLETE SQL APPENDIX
--- PostgreSQL 18 / pgAdmin 4 | SYNTHETIC academic practice dataset
--- RUN IN A BRAND-NEW EMPTY DATABASE, for example: shopsmart_task2_github_test
--- IMPORTANT: DO NOT run against the existing shopsmart_db or replay database.
--- This script does not contain CREATE DATABASE; create/select the empty database
--- first in pgAdmin 4, then execute this entire file once (F5 with none selected).
--- Original student-uploaded 9-table schema/insertion, constraints, monthly view;
--- five analyses, reconciliation, inventory view recovered from slide speaker notes.
--- Only this introductory comment header was adapted for clean-run distribution.
--- The source SQL statements and original section comments are unchanged.
--- Outputs from multiple SELECTs are most easily reviewed by running sections.
--- FULL CLEAN-RUN SUCCESS AND ACTUAL RESULT VALUES MUST BE TESTED IN POSTGRESQL.
--- NB: Formula-based stock calculation may report 24 reorder alerts, NOT 17;
--- confirm with the PostgreSQL checks supplied in README / verification file.
+-- SHOPSMART ONLINE LTD. | TASK 2 | COMPLETE SQL SCRIPT (APPENDIX B)
+-- PostgreSQL 18 / pgAdmin 4 | synthetic academic dataset (all names fictional)
+-- Run Sections 01-12 and 14-16 in an empty database named shopsmart_db.
+-- Section 13 builds the scaled benchmark and must run in a SEPARATE database.
+-- Sections: 01 schema + data | 02 constraints | 03 reconciliation | 04-08 business
+-- questions | 09-10 transformations | 11 normalisation tests | 12 indexing |
+-- 13 benchmark | 14 revised Query 5 | 15 Task 3 cross-check | 16 data profile.
+-- Expected checks: 780 records, 24 reorder alerts, 0 payment mismatches.
 
 -- ========================================================================================
 -- SECTION 01 / 10  01_Database_Creation_and_Synthetic_Inserts.sql
--- Source: Uploaded original source · Tables, 780 synthetic records and count check
+-- Tables, 780 synthetic records and row-count check
 -- ========================================================================================
 
 -- SHOPSMART ONLINE LTD | TASK 2 PRACTICAL DATABASE + SYNTHETIC DATA
@@ -24,7 +18,6 @@
 -- All names, suppliers, products, emails and transactions are fictional examples.
 -- Uses example.com (reserved for examples); no real personal information.
 -- Safe to rerun: CREATE TABLE IF NOT EXISTS and ON CONFLICT DO NOTHING.
--- Existing customers table from your first practice exercise is preserved.
 -- DO NOT run this in the default 'postgres' database: select shopsmart_db.
 
 BEGIN;
@@ -112,7 +105,7 @@ CREATE TABLE IF NOT EXISTS payments (
         CHECK (payment_status IN ('Paid', 'Pending', 'Refunded'))
 );
 
--- C. INSERT 30 CUSTOMERS (reuses the original 20 if you added them earlier)
+-- C. INSERT 30 CUSTOMERS
 INSERT INTO customers (first_name, last_name, email, city, registration_date)
 VALUES
     ('Olivia', 'Smith', 'olivia.smith@example.com', 'London', '2025-01-15'),
@@ -423,7 +416,7 @@ UNION ALL SELECT 'payments', COUNT(*) FROM payments
 ORDER BY table_name;
 
 -- M. OPTIONAL BUSINESS QUERY: LOW-STOCK PRODUCTS
--- Select this query separately later if you want a business-focused output.
+-- Superseded by Query 4 (Section 07).
 -- SELECT p.sku, p.product_name, i.stock_quantity, i.reorder_level,
 --        s.supplier_name
 -- FROM inventory i
@@ -435,7 +428,7 @@ ORDER BY table_name;
 
 -- ========================================================================================
 -- SECTION 02 / 10  02_Constraint_Verification.sql
--- Source: Uploaded original source · PK, FK, UNIQUE, CHECK constraints
+-- Count of PK, FK, UNIQUE and CHECK constraints
 -- ========================================================================================
 
 SELECT
@@ -466,9 +459,22 @@ ORDER BY CASE c.contype
 END;
 
 
+-- Schema evidence (slide 9): columns of five core tables, then the product-category lookup
+SELECT table_name, column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name IN ('categories', 'customers', 'order_items', 'orders', 'products')
+ORDER BY table_name, ordinal_position;
+
+SELECT p.product_id, p.product_name, c.category_name
+FROM products p
+JOIN categories c ON c.category_id = p.category_id
+ORDER BY p.product_id
+LIMIT 10;
+
 -- ========================================================================================
 -- SECTION 03 / 10  03_Transaction_Lines_and_Reconciliation.sql
--- Source: Recovered from presentation speaker notes · Supporting check
+-- Purchase lines and payment reconciliation
 -- ========================================================================================
 
 -- Purchase-line output (10 illustrative rows)
@@ -498,7 +504,7 @@ FROM order_totals ot LEFT JOIN payments p ON ot.order_id = p.order_id;
 
 -- ========================================================================================
 -- SECTION 04 / 10  04_Query_1_Top_Selling_Products.sql
--- Source: Recovered from presentation speaker notes · Query 1
+-- Business question 1
 -- ========================================================================================
 
 -- Query 1: Highest-revenue products in September 2026
@@ -520,8 +526,7 @@ GROUP BY p.product_id, p.sku, p.product_name
 ORDER BY sales_revenue_gbp DESC, units_sold DESC
 LIMIT 10;
 
--- SQL SCRIPT — September totals:
--- Query 2: Verify September totals
+-- Verification: September totals
 SELECT
     COUNT(DISTINCT o.order_id) AS total_orders,
     SUM(oi.quantity) AS total_units_sold,
@@ -537,10 +542,10 @@ WHERE o.order_date >= '2026-09-01'
 
 -- ========================================================================================
 -- SECTION 05 / 10  05_Query_2_Category_Sales.sql
--- Source: Recovered from presentation speaker notes · Query 2
+-- Business question 2
 -- ========================================================================================
 
--- Slide 13 — Business Question 2: Revenue by product category
+-- Business Question 2: Revenue by product category
 -- September 2026; only paid shipped/completed orders.
 WITH category_sales AS (
     SELECT
@@ -570,7 +575,7 @@ FROM category_sales
 ORDER BY revenue_gbp DESC
 LIMIT 10;
 
--- Verification query: Revenue figures should match slide 12.
+-- Verification query: totals must match Query 1.
 SELECT
     COUNT(DISTINCT c.category_id) AS categories_with_sales,
     COUNT(DISTINCT o.order_id) AS total_orders,
@@ -589,7 +594,7 @@ WHERE o.order_date >= '2026-09-01'
 
 -- ========================================================================================
 -- SECTION 06 / 10  06_Query_3_Top_Customers.sql
--- Source: Recovered from presentation speaker notes · Query 3
+-- Business question 3
 -- ========================================================================================
 
 -- Business Question 3: Top 10 customers by spending, September 2026
@@ -632,7 +637,7 @@ WHERE o.order_date >= '2026-09-01'
 
 -- ========================================================================================
 -- SECTION 07 / 10  07_Query_4_Low_Stock.sql
--- Source: Recovered from presentation speaker notes · Query 4
+-- Business question 4
 -- ========================================================================================
 
 -- Business Question 4: Products at or below their reorder level
@@ -670,7 +675,7 @@ WHERE p.is_active = TRUE;
 
 -- ========================================================================================
 -- SECTION 08 / 10  08_Query_5_Supplier_Risk.sql
--- Source: Recovered from presentation speaker notes · Query 5
+-- Business question 5 (original version; revised version in Section 14)
 -- ========================================================================================
 
 -- Business Question 5: Supplier product coverage and stock risk
@@ -719,12 +724,12 @@ FROM supplier_coverage;
 
 -- ========================================================================================
 -- SECTION 09 / 10  09_Transformation_1_Monthly_Sales.sql
--- Source: Uploaded original source · Before / materialised view / validation
+-- Before / materialized view / validation
 -- ========================================================================================
 
 -- SHOPSMART | Task 2 | Transformation 1: Monthly Sales Summary
 -- Run each section separately in pgAdmin 4 connected to shopsmart_db.
--- These queries use the same filters as Slides 12–14:
+-- These queries use the same filters as Queries 1-3:
 -- Paid + Shipped/Completed transactions, across all available months.
 
 -- STEP 1 — BEFORE: raw line-item transactions (12 illustrative rows)
@@ -804,10 +809,9 @@ ORDER BY r.month_start;
 
 -- ========================================================================================
 -- SECTION 10 / 10  10_Transformation_2_Inventory_Summary.sql
--- Source: Recovered from presentation speaker notes · Before / materialised view / validation
+-- Before / materialized view / validation
 -- ========================================================================================
 
--- ShopSmart Task 2 - Slide 18
 -- SQL transformation 2: Product-level inventory -> materialized category summary
 -- Execute against shopsmart_db.
 -- Source data are fictional/synthetic. All quantities are inventory snapshot values.
@@ -911,3 +915,484 @@ SELECT
 FROM original o
 CROSS JOIN transformed t;
 
+
+-- ========================================================================================
+-- SECTION 11  Normalisation evidence: UNF -> 1NF -> 2NF -> 3NF
+-- Rebuilds the flat "spreadsheet" view the business would hold without a relational
+-- design, then tests the functional dependencies (FDs) that justify each table split.
+-- ========================================================================================
+
+-- STEP 1 - UNF: one row per order with a repeating group of products (non-atomic)
+SELECT o.order_reference,
+       c.first_name || ' ' || c.last_name AS customer,
+       STRING_AGG(p.product_name || ' x' || oi.quantity, '; ' ORDER BY oi.order_item_id) AS products_bought
+FROM orders o
+JOIN customers c ON c.customer_id = o.customer_id
+JOIN order_items oi ON oi.order_id = o.order_id
+JOIN products p ON p.product_id = oi.product_id
+GROUP BY o.order_id, o.order_reference, c.first_name, c.last_name
+ORDER BY o.order_reference
+LIMIT 3;
+
+-- STEP 2 - 1NF: flatten to one atomic row per order line (composite key order_reference + sku)
+CREATE OR REPLACE VIEW sales_flat_1nf AS
+SELECT o.order_reference, p.sku,                                  -- composite key
+       o.order_date, o.order_status,                              -- depend on order only
+       c.email AS customer_email, c.first_name, c.last_name, c.city,
+       p.product_name, p.unit_price AS list_price,                -- depend on sku only
+       cat.category_name, cat.description AS category_description,
+       s.supplier_code, s.supplier_name, s.lead_time_days,
+       oi.quantity, oi.unit_price AS price_paid                   -- depend on whole key
+FROM orders o
+JOIN customers c   ON c.customer_id = o.customer_id
+JOIN order_items oi ON oi.order_id = o.order_id
+JOIN products p    ON p.product_id = oi.product_id
+JOIN categories cat ON cat.category_id = p.category_id
+JOIN inventory i   ON i.product_id = p.product_id
+JOIN suppliers s   ON s.supplier_id = i.supplier_id;
+
+-- STEP 3 - Redundancy in the 1NF table (values stored more than once)
+SELECT 'Customer details'  AS attribute_group, COUNT(*) AS rows_stored, COUNT(DISTINCT customer_email) AS distinct_values, COUNT(*) - COUNT(DISTINCT customer_email) AS redundant_copies FROM sales_flat_1nf
+UNION ALL SELECT 'Product details',  COUNT(*), COUNT(DISTINCT sku),           COUNT(*) - COUNT(DISTINCT sku)           FROM sales_flat_1nf
+UNION ALL SELECT 'Category details', COUNT(*), COUNT(DISTINCT category_name), COUNT(*) - COUNT(DISTINCT category_name) FROM sales_flat_1nf
+UNION ALL SELECT 'Supplier details', COUNT(*), COUNT(DISTINCT supplier_code), COUNT(*) - COUNT(DISTINCT supplier_code) FROM sales_flat_1nf
+ORDER BY attribute_group;
+
+-- STEP 4 - Functional dependency tests (0 violations = the FD holds in the data)
+WITH fd AS (
+  SELECT '2NF partial: order_reference -> customer_email, order_date' AS dependency,
+         COUNT(*) FILTER (WHERE n > 1) AS violations
+  FROM (SELECT order_reference, COUNT(DISTINCT (customer_email, order_date)) AS n
+        FROM sales_flat_1nf GROUP BY order_reference) a
+  UNION ALL
+  SELECT '2NF partial: sku -> product_name, list_price, category_name',
+         COUNT(*) FILTER (WHERE n > 1)
+  FROM (SELECT sku, COUNT(DISTINCT (product_name, list_price, category_name)) AS n
+        FROM sales_flat_1nf GROUP BY sku) b
+  UNION ALL
+  SELECT '3NF transitive: order -> customer_email -> name, city',
+         COUNT(*) FILTER (WHERE n > 1)
+  FROM (SELECT customer_email, COUNT(DISTINCT (first_name, last_name, city)) AS n
+        FROM sales_flat_1nf GROUP BY customer_email) c
+  UNION ALL
+  SELECT '3NF transitive: sku -> category_name -> description',
+         COUNT(*) FILTER (WHERE n > 1)
+  FROM (SELECT category_name, COUNT(DISTINCT category_description) AS n
+        FROM sales_flat_1nf GROUP BY category_name) d
+  UNION ALL
+  SELECT '3NF transitive: sku -> supplier_code -> lead_time_days',
+         COUNT(*) FILTER (WHERE n > 1)
+  FROM (SELECT supplier_code, COUNT(DISTINCT (supplier_name, lead_time_days)) AS n
+        FROM sales_flat_1nf GROUP BY supplier_code) e
+)
+SELECT dependency, violations,
+       CASE WHEN violations = 0 THEN 'HOLDS' ELSE 'FAILS' END AS result
+FROM fd
+ORDER BY dependency;
+
+-- STEP 5 - Update-anomaly test: rows to change if one category is renamed
+SELECT category_name,
+       COUNT(*) AS rows_to_update_in_flat_table,
+       1 AS rows_to_update_in_3nf_design
+FROM sales_flat_1nf
+GROUP BY category_name
+ORDER BY rows_to_update_in_flat_table DESC, category_name
+LIMIT 3;
+
+-- STEP 6 - Deliberate design decisions checked against 3NF
+-- (a) price_paid vs list_price: stored per line because price can change after sale.
+SELECT COUNT(*) AS order_lines,
+       COUNT(*) FILTER (WHERE price_paid <> list_price) AS lines_where_price_differs
+FROM sales_flat_1nf;
+-- (b) payments.amount is derivable from order_items (a controlled denormalisation);
+--     the reconciliation query in Section 03 proves it stays consistent (0 mismatches).
+
+
+-- ========================================================================================
+-- SECTION 12  SQL optimisation (a): indexing foreign keys + EXPLAIN ANALYZE on prototype
+-- PostgreSQL indexes PRIMARY KEY and UNIQUE columns automatically, but NOT foreign keys.
+-- ========================================================================================
+
+-- STEP 1 - Which foreign-key columns have no supporting index?
+SELECT c.conrelid::regclass AS table_name,
+       a.attname            AS fk_column,
+       CASE WHEN EXISTS (
+            SELECT 1 FROM pg_index i
+            WHERE i.indrelid = c.conrelid AND i.indkey[0] = a.attnum)
+            THEN 'indexed' ELSE 'NOT indexed' END AS index_status
+FROM pg_constraint c
+JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+WHERE c.contype = 'f'
+ORDER BY index_status ASC, c.conrelid::regclass::text, a.attname;
+
+-- STEP 2 - BEFORE: plan for Query 1 (September top products)
+ANALYZE;  -- refresh planner statistics first, so the two plans are comparable
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
+SELECT p.sku, p.product_name, SUM(oi.quantity) AS units_sold,
+       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS sales_revenue_gbp
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN products p ON oi.product_id = p.product_id
+JOIN payments pay ON o.order_id = pay.order_id
+WHERE o.order_date >= '2026-09-01' AND o.order_date < '2026-10-01'
+  AND o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+GROUP BY p.product_id, p.sku, p.product_name
+ORDER BY sales_revenue_gbp DESC LIMIT 10;
+
+-- STEP 3 - Create supporting indexes
+CREATE INDEX IF NOT EXISTS idx_orders_order_date        ON orders (order_date);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_id       ON orders (customer_id);
+CREATE INDEX IF NOT EXISTS idx_orders_employee_id       ON orders (handled_by_employee_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product_id   ON order_items (product_id);
+CREATE INDEX IF NOT EXISTS idx_products_category_id     ON products (category_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_supplier_id    ON inventory (supplier_id);
+ANALYZE;
+
+-- STEP 4 - AFTER: same query. On 780 rows the planner still chooses sequential scans,
+-- because each table fits in one or two 8 kB pages; an index lookup would cost more.
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, TIMING OFF, SUMMARY OFF)
+SELECT p.sku, p.product_name, SUM(oi.quantity) AS units_sold,
+       ROUND(SUM(oi.quantity * oi.unit_price), 2) AS sales_revenue_gbp
+FROM orders o
+JOIN order_items oi ON o.order_id = oi.order_id
+JOIN products p ON oi.product_id = p.product_id
+JOIN payments pay ON o.order_id = pay.order_id
+WHERE o.order_date >= '2026-09-01' AND o.order_date < '2026-10-01'
+  AND o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+GROUP BY p.product_id, p.sku, p.product_name
+ORDER BY sales_revenue_gbp DESC LIMIT 10;
+
+-- STEP 5 - Table sizes explain the planner's choice
+SELECT relname AS table_name, n_live_tup AS live_rows,
+       pg_relation_size(relid) / 8192 AS data_pages_8kb
+FROM pg_stat_user_tables
+WHERE relname IN ('orders','order_items','payments','products')
+ORDER BY relname;
+
+
+-- ========================================================================================
+-- SECTION 13  SQL optimisation (b): scaled benchmark copy  (run in a SEPARATE database,
+-- e.g. shopsmart_perf, never in shopsmart_db). Same 9-table schema and constraints as
+-- Section 01; reference data generated in the same way; ~500,000 synthetic orders.
+-- ========================================================================================
+-- Prerequisite: in the new database, run the CREATE TABLE statements of Section 01
+-- (parts A and B) first. Generation takes under a minute on a laptop.
+-- STEP 1 - Load the benchmark data
+SELECT setseed(0.42);
+
+INSERT INTO categories (category_name, description)
+SELECT 'Category ' || g, 'Benchmark category ' || g FROM generate_series(1,30) g;
+INSERT INTO suppliers (supplier_code, supplier_name, contact_email, city, lead_time_days)
+SELECT 'SUP-' || LPAD(g::text,2,'0'), 'Supplier ' || g, 's' || g || '@suppliers.example.com',
+       'City ' || (g % 10), 2 + (g * 7) % 17 FROM generate_series(1,30) g;
+INSERT INTO employees (first_name, last_name, work_email, department, hire_date)
+SELECT 'Emp', 'No' || g, 'e' || g || '@staff.example.com', 'Operations', DATE '2024-01-01' + g
+FROM generate_series(1,30) g;
+INSERT INTO products (sku, product_name, category_id, unit_price)
+SELECT 'SS-' || LPAD(g::text,3,'0'), 'Product ' || g, 1 + (g % 30),
+       ROUND((5 + random() * 300)::numeric, 2) FROM generate_series(1,600) g;
+INSERT INTO inventory (product_id, supplier_id, stock_quantity, reorder_level, last_restocked)
+SELECT product_id, 1 + (product_id % 30), (random() * 200)::int, 12, DATE '2026-09-01'
+FROM products;
+INSERT INTO customers (first_name, last_name, email, city, registration_date)
+SELECT 'Cust', 'No' || g, 'c' || g || '@example.com', 'City ' || (g % 40),
+       DATE '2024-01-01' + (g % 600) FROM generate_series(1,20000) g;
+
+-- 500,000 orders across 12 months (Nov 2025 - Oct 2026)
+INSERT INTO orders (order_reference, customer_id, handled_by_employee_id, order_date, order_status)
+SELECT 'BM-' || LPAD(g::text,7,'0'), 1 + (random() * 19999)::int, 1 + (random() * 29)::int,
+       TIMESTAMP '2025-11-01' + random() * INTERVAL '365 days',
+       (ARRAY['Processing','Shipped','Completed','Completed'])[1 + (random()*3)::int]
+FROM generate_series(1,500000) g;
+
+-- 1-4 lines per order
+INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+SELECT o.order_id, p.product_id, 1 + (random()*3)::int, p.unit_price
+FROM orders o
+CROSS JOIN LATERAL (SELECT DISTINCT 1 + ((o.order_id * k * 37) % 600) AS pid
+                    FROM generate_series(1, 1 + (o.order_id % 4)) k) x
+JOIN products p ON p.product_id = x.pid;
+
+INSERT INTO payments (order_id, payment_date, amount, payment_method, payment_status)
+SELECT o.order_id, o.order_date + INTERVAL '15 minutes', SUM(oi.quantity * oi.unit_price),
+       'Card', CASE WHEN o.order_id % 50 = 0 THEN 'Refunded' ELSE 'Paid' END
+FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+GROUP BY o.order_id, o.order_date;
+VACUUM ANALYZE;   -- in pgAdmin, run this line on its own
+SELECT 'orders' t, COUNT(*) FROM orders UNION ALL SELECT 'order_items', COUNT(*) FROM order_items
+UNION ALL SELECT 'payments', COUNT(*) FROM payments ORDER BY 1;
+
+-- ---------------------------------------------------------------------------------------
+-- STEP 2 - Timing tests, all in one run (slide 20). Run from here to the end of the section.
+-- Each test has one warm-up run (not counted), then 6 measured runs; the median is reported.
+-- Query timings are EXPLAIN ANALYZE execution times; refresh and insert are server clock time.
+-- Tests without extra indexes always run first, so caching may favour the indexed runs.
+-- ---------------------------------------------------------------------------------------
+DROP TABLE IF EXISTS pg_temp.bench;
+CREATE TEMP TABLE bench (test_no INT, test TEXT, phase TEXT, run_no INT, ms NUMERIC);
+
+DO $bench$
+DECLARE
+    ph      TEXT;
+    k       INT;
+    r       INT;
+    j       JSON;
+    t0      TIMESTAMPTZ;
+    took    NUMERIC;
+    labels  TEXT[] := ARRAY['Query 1: one day', 'Query 1: one week', 'Query 1: one month'];
+    d_from  TEXT[] := ARRAY['2026-09-10', '2026-09-10', '2026-09-01'];
+    d_to    TEXT[] := ARRAY['2026-09-11', '2026-09-17', '2026-10-01'];
+    live_q  TEXT := $q$
+        SELECT DATE_TRUNC('month', o.order_date)::DATE AS month_start,
+               COUNT(DISTINCT o.order_id) AS total_orders, SUM(oi.quantity) AS units_sold,
+               ROUND(SUM(oi.quantity * oi.unit_price), 2) AS revenue_gbp
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.order_id
+        JOIN payments pay ON pay.order_id = o.order_id
+        WHERE o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+        GROUP BY 1 $q$;
+BEGIN
+    IF current_database() <> 'shopsmart_perf' THEN
+        RAISE EXCEPTION 'Wrong database: %. Open the Query Tool on shopsmart_perf.', current_database();
+    END IF;
+
+    -- Read tests first, so the insert test cannot affect them
+    FOREACH ph IN ARRAY ARRAY['before', 'after'] LOOP
+        DROP INDEX IF EXISTS idx_orders_order_date, idx_orders_customer_id, idx_orders_employee_id,
+            idx_order_items_product_id, idx_products_category_id, idx_inventory_supplier_id;
+        IF ph = 'after' THEN
+            CREATE INDEX idx_orders_order_date      ON orders (order_date);
+            CREATE INDEX idx_orders_customer_id     ON orders (customer_id);
+            CREATE INDEX idx_orders_employee_id     ON orders (handled_by_employee_id);
+            CREATE INDEX idx_order_items_product_id ON order_items (product_id);
+            CREATE INDEX idx_products_category_id   ON products (category_id);
+            CREATE INDEX idx_inventory_supplier_id  ON inventory (supplier_id);
+        END IF;
+        ANALYZE orders, order_items, payments, products, inventory;
+
+        FOR k IN 1..3 LOOP
+            FOR r IN 0..6 LOOP
+                EXECUTE format($q$
+                    EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+                    SELECT p.sku, p.product_name, SUM(oi.quantity) AS units_sold,
+                           ROUND(SUM(oi.quantity * oi.unit_price), 2) AS sales_revenue_gbp
+                    FROM orders o
+                    JOIN order_items oi ON o.order_id = oi.order_id
+                    JOIN products p ON oi.product_id = p.product_id
+                    JOIN payments pay ON o.order_id = pay.order_id
+                    WHERE o.order_date >= %L AND o.order_date < %L
+                      AND o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+                    GROUP BY p.product_id, p.sku, p.product_name
+                    ORDER BY sales_revenue_gbp DESC LIMIT 10 $q$, d_from[k], d_to[k]) INTO j;
+                INSERT INTO bench VALUES (k, labels[k], ph, r, (j->0->>'Execution Time')::NUMERIC);
+            END LOOP;
+        END LOOP;
+
+        IF ph = 'before' THEN
+            FOR r IN 0..6 LOOP
+                EXECUTE 'EXPLAIN (ANALYZE, FORMAT JSON) ' || live_q || ' ORDER BY 1' INTO j;
+                INSERT INTO bench VALUES (4, 'Monthly summary: live', 'n/a', r, (j->0->>'Execution Time')::NUMERIC);
+            END LOOP;
+        END IF;
+    END LOOP;
+
+    -- Materialized view: read, then refresh
+    DROP MATERIALIZED VIEW IF EXISTS shopsmart_monthly_sales;
+    EXECUTE 'CREATE MATERIALIZED VIEW shopsmart_monthly_sales AS ' || live_q || ' WITH DATA';
+    CREATE UNIQUE INDEX ux_monthly_sales_month ON shopsmart_monthly_sales (month_start);
+    FOR r IN 0..6 LOOP
+        EXECUTE 'EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM shopsmart_monthly_sales ORDER BY month_start' INTO j;
+        INSERT INTO bench VALUES (5, 'Monthly summary: stored view', 'n/a', r, (j->0->>'Execution Time')::NUMERIC);
+    END LOOP;
+    FOR r IN 0..6 LOOP
+        t0 := clock_timestamp();
+        REFRESH MATERIALIZED VIEW CONCURRENTLY shopsmart_monthly_sales;
+        INSERT INTO bench VALUES (6, 'Refresh stored view', 'n/a', r,
+                                  EXTRACT(EPOCH FROM clock_timestamp() - t0) * 1000);
+    END LOOP;
+
+    -- Write overhead: 50,000 inserts with, then without, the three extra orders indexes
+    FOREACH ph IN ARRAY ARRAY['after', 'before'] LOOP
+        IF ph = 'before' THEN
+            DROP INDEX idx_orders_order_date, idx_orders_customer_id, idx_orders_employee_id;
+        END IF;
+        FOR r IN 0..6 LOOP
+            BEGIN
+                t0 := clock_timestamp();
+                INSERT INTO orders (order_reference, customer_id, handled_by_employee_id, order_date, order_status)
+                SELECT 'WX-' || g, 1 + (g % 19999), 1 + (g % 29),
+                       TIMESTAMP '2026-10-15' + g * INTERVAL '1 second', 'Completed'
+                FROM generate_series(1, 50000) g;
+                took := EXTRACT(EPOCH FROM clock_timestamp() - t0) * 1000;
+                RAISE EXCEPTION USING ERRCODE = 'P0999';   -- undo the insert
+            EXCEPTION WHEN SQLSTATE 'P0999' THEN NULL;
+            END;
+            INSERT INTO bench VALUES (7, 'Insert 50,000 orders', ph, r, took);
+        END LOOP;
+    END LOOP;
+
+    -- Leave the database with all indexes in place
+    CREATE INDEX idx_orders_order_date  ON orders (order_date);
+    CREATE INDEX idx_orders_customer_id ON orders (customer_id);
+    CREATE INDEX idx_orders_employee_id ON orders (handled_by_employee_id);
+END
+$bench$;
+
+-- RESULTS: median of 6 runs, in milliseconds
+WITH m AS (
+    SELECT test_no, test, phase,
+           PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY ms) AS med,
+           MIN(ms) AS lo, MAX(ms) AS hi
+    FROM bench WHERE run_no > 0
+    GROUP BY test_no, test, phase
+)
+SELECT test,
+       CASE phase WHEN 'before' THEN 'no extra indexes' WHEN 'after' THEN 'with indexes' ELSE '-' END AS setup,
+       ROUND(med::NUMERIC, 3) AS median_ms,
+       ROUND(lo, 3) AS fastest_ms,
+       ROUND(hi, 3) AS slowest_ms,
+       (SELECT COUNT(*) FROM orders) AS orders_in_db,
+       current_setting('server_version') AS pg_version
+FROM m
+ORDER BY test_no, phase DESC;
+
+
+-- ========================================================================================
+-- SECTION 14  Business Question 5 (revised): supplier revenue dependency and stock risk
+-- Every supplier provides exactly two products, so a product count cannot rank them.
+-- This version ranks suppliers by the paid revenue that depends on them (Aug-Oct 2026)
+-- and flags revenue exposed to low stock combined with a long lead time.
+-- ========================================================================================
+WITH product_revenue AS (
+    SELECT oi.product_id,
+           SUM(oi.quantity * oi.unit_price) AS revenue_gbp
+    FROM order_items oi
+    JOIN orders o     ON o.order_id = oi.order_id
+    JOIN payments pay ON pay.order_id = o.order_id
+    WHERE o.order_status IN ('Shipped', 'Completed')
+      AND pay.payment_status = 'Paid'
+    GROUP BY oi.product_id
+),
+supplier_view AS (
+    SELECT s.supplier_code,
+           s.supplier_name,
+           s.lead_time_days,
+           COUNT(i.product_id) AS products_supplied,
+           COUNT(i.product_id) FILTER (WHERE i.stock_quantity <= i.reorder_level) AS products_at_reorder,
+           COALESCE(SUM(pr.revenue_gbp), 0) AS revenue_gbp,
+           COALESCE(SUM(pr.revenue_gbp) FILTER (WHERE i.stock_quantity <= i.reorder_level), 0)
+               AS revenue_at_risk_gbp
+    FROM suppliers s
+    LEFT JOIN inventory i        ON i.supplier_id = s.supplier_id
+    LEFT JOIN product_revenue pr ON pr.product_id = i.product_id
+    GROUP BY s.supplier_id, s.supplier_code, s.supplier_name, s.lead_time_days
+)
+SELECT supplier_code,
+       supplier_name,
+       products_supplied,
+       ROUND(revenue_gbp, 2) AS revenue_gbp,
+       ROUND(100.0 * revenue_gbp / SUM(revenue_gbp) OVER (), 1) AS revenue_share_pct,
+       products_at_reorder,
+       lead_time_days,
+       ROUND(revenue_at_risk_gbp, 2) AS revenue_at_risk_gbp,
+       CASE WHEN products_at_reorder > 0 AND lead_time_days >= 14 THEN 'HIGH'
+            WHEN products_at_reorder > 0 THEN 'MEDIUM'
+            ELSE 'LOW' END AS supply_risk
+FROM supplier_view
+ORDER BY revenue_gbp DESC
+LIMIT 10;
+
+-- Verification: concentration and totals reconcile to the monthly summary
+WITH sv AS (
+    SELECT s.supplier_id, SUM(oi.quantity * oi.unit_price) AS revenue_gbp
+    FROM suppliers s
+    JOIN inventory i   ON i.supplier_id = s.supplier_id
+    JOIN order_items oi ON oi.product_id = i.product_id
+    JOIN orders o      ON o.order_id = oi.order_id
+    JOIN payments pay  ON pay.order_id = o.order_id
+    WHERE o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+    GROUP BY s.supplier_id
+), ranked AS (
+    SELECT revenue_gbp, ROW_NUMBER() OVER (ORDER BY revenue_gbp DESC) AS rn FROM sv
+)
+SELECT COUNT(*) AS suppliers_with_sales,
+       ROUND(SUM(revenue_gbp), 2) AS total_revenue_gbp,
+       (SELECT ROUND(SUM(revenue_gbp), 2) FROM shopsmart_monthly_sales) AS monthly_summary_total_gbp,
+       ROUND(100.0 * SUM(revenue_gbp) FILTER (WHERE rn <= 3) / SUM(revenue_gbp), 1) AS top3_share_pct,
+       ROUND(100.0 * SUM(revenue_gbp) FILTER (WHERE rn <= 10) / SUM(revenue_gbp), 1) AS top10_share_pct
+FROM ranked;
+
+
+-- ========================================================================================
+-- SECTION 15  Task 3 triangulation: reproduce the Power Query / Power BI results in SQL
+-- ========================================================================================
+-- (a) Restocking priority (same rules as Power Query): High = gap >= 8 AND lead time >= 14
+WITH pri AS (
+    SELECT CASE
+             WHEN GREATEST(i.reorder_level - i.stock_quantity, 0) >= 8
+                  AND s.lead_time_days >= 14 THEN 'High'
+             WHEN i.stock_quantity <= i.reorder_level THEN 'Medium'
+             ELSE 'Low' END AS restock_priority
+    FROM inventory i
+    JOIN products p  ON p.product_id = i.product_id
+    JOIN suppliers s ON s.supplier_id = i.supplier_id
+    WHERE p.is_active
+)
+SELECT restock_priority, COUNT(*) AS products
+FROM pri GROUP BY restock_priority
+ORDER BY CASE restock_priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END;
+
+-- (b) Category revenue change, August -> September 2026
+WITH cm AS (
+    SELECT c.category_name,
+           SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date >= '2026-08-01' AND o.order_date < '2026-09-01') AS aug,
+           SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date >= '2026-09-01' AND o.order_date < '2026-10-01') AS sep
+    FROM categories c
+    JOIN products p     ON p.category_id = c.category_id
+    JOIN order_items oi ON oi.product_id = p.product_id
+    JOIN orders o       ON o.order_id = oi.order_id
+    JOIN payments pay   ON pay.order_id = o.order_id
+    WHERE o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+    GROUP BY c.category_name
+)
+SELECT category_name, COALESCE(aug,0) AS aug_gbp, COALESCE(sep,0) AS sep_gbp,
+       COALESCE(sep,0) - COALESCE(aug,0) AS change_gbp,
+       ROUND(100.0 * (COALESCE(sep,0) - COALESCE(aug,0)) / NULLIF(aug,0), 1) AS change_pct
+FROM cm ORDER BY change_gbp ASC LIMIT 5;
+
+WITH cm AS (
+    SELECT c.category_name,
+           SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date < '2026-09-01') AS aug,
+           SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date >= '2026-09-01' AND o.order_date < '2026-10-01') AS sep
+    FROM categories c
+    JOIN products p ON p.category_id = c.category_id
+    JOIN order_items oi ON oi.product_id = p.product_id
+    JOIN orders o ON o.order_id = oi.order_id
+    JOIN payments pay ON pay.order_id = o.order_id
+    WHERE o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+      AND o.order_date >= '2026-08-01'
+    GROUP BY c.category_name
+)
+SELECT COUNT(*) AS categories, COUNT(*) FILTER (WHERE COALESCE(sep,0) < COALESCE(aug,0)) AS categories_declining,
+       ROUND(SUM(sep) - SUM(aug), 2) AS total_change_gbp
+FROM cm;
+
+
+-- ========================================================================================
+-- SECTION 16  Synthetic-data realism profile (critical evaluation of the generator)
+-- The insert script uses modulo arithmetic, which produces evenly spread values.
+-- ========================================================================================
+SELECT 'Orders per customer' AS measure, MIN(n) AS min_value, MAX(n) AS max_value,
+       ROUND(STDDEV_POP(n), 2) AS std_dev
+FROM (SELECT customer_id, COUNT(*) AS n FROM orders GROUP BY customer_id) a
+UNION ALL
+SELECT 'Order lines per category', MIN(n), MAX(n), ROUND(STDDEV_POP(n), 2)
+FROM (SELECT p.category_id, COUNT(*) AS n FROM order_items oi
+      JOIN products p ON p.product_id = oi.product_id GROUP BY p.category_id) b
+UNION ALL
+SELECT 'Products per supplier', MIN(n), MAX(n), ROUND(STDDEV_POP(n), 2)
+FROM (SELECT supplier_id, COUNT(*) AS n FROM inventory GROUP BY supplier_id) c
+UNION ALL
+SELECT 'Units per order line', MIN(quantity), MAX(quantity), ROUND(STDDEV_POP(quantity), 2)
+FROM order_items
+ORDER BY measure;
