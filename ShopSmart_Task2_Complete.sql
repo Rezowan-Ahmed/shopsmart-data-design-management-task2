@@ -1377,6 +1377,36 @@ SELECT COUNT(*) AS categories, COUNT(*) FILTER (WHERE COALESCE(sep,0) < COALESCE
        ROUND(SUM(sep) - SUM(aug), 2) AS total_change_gbp
 FROM cm;
 
+-- (c) Do the High-priority products sit in declining categories? (slide 24)
+WITH sales AS (
+    SELECT p.product_id, p.category_id,
+           COALESCE(SUM(oi.quantity) FILTER (WHERE o.order_date < '2026-09-01'), 0) AS units_aug,
+           COALESCE(SUM(oi.quantity) FILTER (WHERE o.order_date >= '2026-09-01'), 0) AS units_sep,
+           COALESCE(SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date < '2026-09-01'), 0) AS rev_aug,
+           COALESCE(SUM(oi.quantity * oi.unit_price) FILTER (WHERE o.order_date >= '2026-09-01'), 0) AS rev_sep
+    FROM products p
+    JOIN order_items oi ON oi.product_id = p.product_id
+    JOIN orders o       ON o.order_id = oi.order_id
+    JOIN payments pay   ON pay.order_id = o.order_id
+    WHERE o.order_status IN ('Shipped', 'Completed') AND pay.payment_status = 'Paid'
+      AND o.order_date >= '2026-08-01' AND o.order_date < '2026-10-01'
+    GROUP BY p.product_id, p.category_id
+), category_change AS (
+    SELECT category_id, SUM(rev_sep) - SUM(rev_aug) AS category_change_gbp
+    FROM sales GROUP BY category_id
+)
+SELECT p.product_name, c.category_name,
+       i.reorder_level - i.stock_quantity AS gap, s.lead_time_days,
+       sa.units_aug, sa.units_sep, cc.category_change_gbp
+FROM products p
+JOIN categories c       ON c.category_id = p.category_id
+JOIN inventory i        ON i.product_id = p.product_id
+JOIN suppliers s        ON s.supplier_id = i.supplier_id
+LEFT JOIN sales sa      ON sa.product_id = p.product_id
+LEFT JOIN category_change cc ON cc.category_id = p.category_id
+WHERE i.reorder_level - i.stock_quantity >= 8 AND s.lead_time_days >= 14
+ORDER BY gap DESC, p.product_name;
+
 
 -- ========================================================================================
 -- SECTION 16  Synthetic-data realism profile (critical evaluation of the generator)
